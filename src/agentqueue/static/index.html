@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Queue</title>
+<style>
+  :root {
+    --bg:#05040A; --surface:#181F3B; --surface-2:#101530; --surface-3:#1B2242;
+    --border:#2A284D; --text:#E9E6F2; --dim:#8E8AA8;
+    --accent:#8B6BD1; --accent-dark:#603C82;
+    --ok:#6FE3C0; --warn:#FFC46B; --bad:#CF4350;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 14px 60px;color:var(--text);line-height:1.45;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+    background:radial-gradient(900px 520px at 20% -12%,#1B1640 0%,#0C0E1B 45%,#05040A 100%) fixed,var(--bg)}
+  h1{font-size:1.15rem;margin:0 0 2px;letter-spacing:.01em}
+  .sub{color:var(--dim);font-size:.78rem;margin:0 0 16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.5)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  input,select{background:var(--surface-2);border:1px solid var(--border);color:var(--text);
+    border-radius:10px;padding:11px 12px;font-size:.9rem;width:100%}
+  input::placeholder{color:var(--dim)}
+  button{border:0;border-radius:10px;padding:10px 14px;font-size:.85rem;font-weight:600;cursor:pointer}
+  .primary{background:linear-gradient(160deg,var(--accent),var(--accent-dark));color:#F4F0FF}
+  .ghost{background:var(--surface-3);color:var(--text);border:1px solid var(--border)}
+  .danger{background:rgba(207,67,80,.16);color:#FF8A94;border:1px solid rgba(207,67,80,.4)}
+  .task{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+  .task:last-child{border-bottom:0}
+  .task .t{font-size:.92rem;margin:0 0 4px}
+  .badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .b{font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:999px}
+  .b-open{background:rgba(139,107,209,.16);color:#C9B8F0}
+  .b-prog{background:rgba(111,227,192,.16);color:var(--ok)}
+  .b-paused{background:rgba(255,196,107,.16);color:var(--warn)}
+  .b-done{background:rgba(142,138,168,.16);color:var(--dim)}
+  .b-urgent{background:rgba(207,67,80,.22);color:#FF8A94;font-weight:700}
+  .b-important{background:rgba(255,196,107,.18);color:var(--warn)}
+  .actions{display:flex;flex-direction:column;gap:6px}
+  .actions button{min-height:40px;min-width:72px}
+  .meta{color:var(--dim);font-size:.72rem}
+  .empty{color:var(--dim);font-size:.85rem;padding:8px 0}
+  .note{font-size:.82rem;color:var(--dim);padding:8px 0;border-bottom:1px solid var(--border)}
+  .note b{color:var(--text);font-weight:600}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--surface-3);
+    border:1px solid var(--border);color:var(--text);padding:9px 14px;border-radius:10px;font-size:.8rem;
+    opacity:0;transition:opacity .25s;pointer-events:none}
+  #toast.on{opacity:1}
+  details summary{cursor:pointer;color:var(--dim);font-size:.8rem;margin-bottom:10px}
+</style>
+</head>
+<body>
+  <h1>Agent Queue</h1>
+  <p class="sub" id="status">connecting…</p>
+
+  <div class="card">
+    <button class="primary" id="toggle" style="width:100%;min-height:44px">＋ New task</button>
+    <div id="form" style="display:none;margin-top:12px">
+      <div style="display:grid;gap:8px">
+        <input id="title" placeholder="What needs doing?">
+        <div class="row">
+          <select id="priority" style="flex:1">
+            <option value="normal">Normal</option>
+            <option value="important">Important</option>
+            <option value="urgent">Urgent</option>
+          </select>
+          <input id="project" placeholder="project" style="flex:1">
+        </div>
+        <input id="details" placeholder="context (optional)">
+        <button class="primary" id="add" style="min-height:42px">Add to queue</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <strong style="font-size:.9rem">Queue</strong>
+      <select id="filter" style="width:auto;padding:6px 10px;font-size:.75rem">
+        <option value="all">All</option>
+        <option value="open">Open</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+    <div id="tasks"></div>
+  </div>
+
+  <div class="card">
+    <strong style="font-size:.9rem">Notes</strong>
+    <div id="notes" style="margin-top:8px"></div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+const STORE_KEY = 'agentqueue.token';
+const api = async (path, method = 'GET', body) => {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = localStorage.getItem(STORE_KEY);
+  if (token) headers['X-AgentQueue-Token'] = token;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401) {
+    const entered = prompt('This queue needs a token (see AGENTQUEUE_TOKEN on the host):');
+    if (entered) { localStorage.setItem(STORE_KEY, entered.trim()); return api(path, method, body); }
+    throw new Error('unauthorised');
+  }
+  if (!res.ok) throw new Error(await res.text());
+  return res.status === 204 ? null : res.json();
+};
+
+const toast = (msg) => {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800);
+};
+
+let state = { tasks: [], notes: [] };
+const PRI = { urgent: 0, important: 1, normal: 2 };
+const ST = { in_progress: 0, open: 1, paused: 2, done: 3 };
+
+function render() {
+  const filter = document.getElementById('filter').value;
+  const tasks = state.tasks
+    .filter(t => filter === 'all' || (filter === 'done' ? t.status === 'done' : t.status !== 'done'))
+    .slice()
+    .sort((a, b) => (PRI[a.priority || 'normal'] - PRI[b.priority || 'normal']) || (ST[a.status] - ST[b.status]));
+
+  document.getElementById('tasks').innerHTML = tasks.length ? tasks.map(t => {
+    const pr = t.priority || 'normal';
+    return `<div class="task">
+      <div>
+        <p class="t">${esc(t.title)}</p>
+        <div class="badges">
+          ${pr !== 'normal' ? `<span class="b b-${pr}">${pr}</span>` : ''}
+          <span class="b b-${t.status === 'in_progress' ? 'prog' : t.status}">${t.status.replace('_', ' ')}</span>
+          <span class="meta">${esc(t.project || '')}</span>
+        </div>
+        ${t.details ? `<div class="meta" style="margin-top:4px">${esc(t.details).slice(0, 140)}</div>` : ''}
+      </div>
+      <div class="actions">
+        <button class="primary" data-set="${t.id}" data-status="in_progress">Go</button>
+        <button class="ghost" data-set="${t.id}" data-status="paused">Pause</button>
+        <button class="ghost" data-set="${t.id}" data-status="done">Done</button>
+        <button class="danger" data-del="${t.id}">Del</button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="empty">Nothing here yet.</div>';
+
+  document.getElementById('notes').innerHTML = state.notes.length
+    ? state.notes.slice(0, 8).map(n => `<div class="note"><b>${esc(n.author)}</b> · ${esc(n.time || '')} — ${esc(n.body)}</div>`).join('')
+    : '<div class="empty">No notes.</div>';
+
+  const open = state.tasks.filter(t => t.status !== 'done' && t.status !== 'paused').length;
+  document.getElementById('status').textContent =
+    `${open} open · ${state.tasks.length} total · updated ${(state.updatedAt || '').replace('T', ' ').replace('Z', '')}`;
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function sync() {
+  const s = await api('/api/state');
+  state = { tasks: s.tasks || [], notes: s.notes || [], updatedAt: s.updatedAt };
+  render();
+}
+
+document.getElementById('toggle').addEventListener('click', () => {
+  const f = document.getElementById('form');
+  const open = f.style.display !== 'none';
+  f.style.display = open ? 'none' : 'block';
+  document.getElementById('toggle').textContent = open ? '＋ New task' : '✕ Close';
+  if (!open) document.getElementById('title').focus();
+});
+
+document.getElementById('add').addEventListener('click', async () => {
+  const title = document.getElementById('title').value.trim();
+  if (!title) return;
+  await api('/api/tasks', 'POST', {
+    title,
+    priority: document.getElementById('priority').value,
+    project: document.getElementById('project').value.trim() || 'default',
+    details: document.getElementById('details').value.trim(),
+  });
+  document.getElementById('title').value = '';
+  document.getElementById('details').value = '';
+  document.getElementById('form').style.display = 'none';
+  document.getElementById('toggle').textContent = '＋ New task';
+  await sync(); toast('Task added');
+});
+
+document.getElementById('tasks').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (btn.dataset.set) {
+    await api('/api/tasks/' + btn.dataset.set, 'PATCH', { status: btn.dataset.status });
+    await sync(); toast('Marked ' + btn.dataset.status.replace('_', ' '));
+  } else if (btn.dataset.del) {
+    await api('/api/tasks/' + btn.dataset.del, 'DELETE');
+    await sync(); toast('Deleted');
+  }
+});
+
+document.getElementById('filter').addEventListener('change', render);
+sync().catch(err => { document.getElementById('status').textContent = 'offline: ' + err.message; });
+setInterval(() => sync().catch(() => {}), 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentqueue"
+version = "0.1.0"
+description = "A shared task queue between you and your coding agent, with a phone UI"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Adnan Bahariwan" }]
+keywords = ["agent", "queue", "tasks", "automation", "llm", "cli"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: User Interfaces",
+]
+
+[project.urls]
+Homepage = "https://github.com/demongroker/agentqueue"
+Issues = "https://github.com/demongroker/agentqueue/issues"
+
+[project.scripts]
+agentqueue = "agentqueue.cli:main"
+agentqueue-serve = "agentqueue.server:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.package-data]
+agentqueue = ["static/*.html"]
