@@ -7,7 +7,7 @@ name = "agentqueue"
 version = "0.1.0"
 description = "A shared task queue between you and your coding agent, with a phone UI"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Adnan Bahariwan" }]
 keywords = ["agent", "queue", "tasks", "automation", "llm", "cli"]
