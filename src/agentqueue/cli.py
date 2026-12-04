@@ -96,7 +96,10 @@ def cmd_note(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="agentqueue", description="shared task queue for humans and agents")
-    parser.add_argument("--base", default=DEFAULT_BASE, help="server URL")
+    # --base is accepted before or after the subcommand
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--base", default=None, help="server URL")
+    parser.add_argument("--base", default=None, help="server URL")
     sub = parser.add_subparsers(dest="cmd")
 
     p = sub.add_parser("serve", help="run the HTTP server and phone UI")
@@ -143,7 +146,11 @@ def main(argv=None):
     p.add_argument("--tag", default="general")
     p.set_defaults(func=cmd_note)
 
+    for action in sub.choices.values():
+        action.add_argument("--base", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
     args = parser.parse_args(argv)
+    args.base = getattr(args, "base", None) or DEFAULT_BASE
     if not getattr(args, "cmd", None):
         # bare `agentqueue` (or with --port) starts the server
         from agentqueue.server import main as serve_main
