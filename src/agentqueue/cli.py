@@ -42,8 +42,13 @@ def cmd_list(args):
     if not isinstance(tasks, list):
         print(tasks)
         return
+    pri = {"urgent": 0, "important": 1, "normal": 2}
+    st = {"in_progress": 0, "open": 1, "paused": 2, "done": 3}
+    tasks.sort(key=lambda t: (t.get("status") == "done",
+                              pri.get(t.get("priority", "normal"), 2),
+                              st.get(t.get("status"), 3)))
     for task in tasks:
-        if args.open and task.get("status") in ("done",):
+        if args.open and task.get("status") == "done":
             continue
         print(f"{task['status']:<12} {task.get('priority','normal'):<10} {task['id']:<18} {task['title'][:60]}")
 
