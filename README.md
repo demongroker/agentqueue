@@ -6,6 +6,8 @@ HTTP server, and a phone-sized web UI.
 You type a task. Your agent asks "what's next?", claims it, does the work, and posts
 the result. Nothing else in the loop.
 
+<p align="center"><img src="docs/screenshot.png" width="320" alt="agentqueue on a phone"></p>
+
 ```text
 you  →  http://box:8787        add "fix the login redirect", mark it urgent
 agent →  agentqueue next --claim
